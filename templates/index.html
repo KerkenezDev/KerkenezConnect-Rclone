@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="google" content="notranslate">
+	<title>{{html .Name}} — Kerkenez Connect LAN Share</title>
+	<style>
+		:root {
+			--bg: #f4f6f9;
+			--card: #ffffff;
+			--header-bg: #ffffff;
+			--text: #18202c;
+			--muted: #606d80;
+			--faint: #8f9bb0;
+			--border: #e2e8f0;
+			--border-soft: #eef2f6;
+			--hover: #f7f9fc;
+			--accent: #0f62fe;
+			--accent-hover: #0353e9;
+			--badge-bg: #e8f1ff;
+			--badge-fg: #0b4fd6;
+			--folder: #e6a700;
+			--file: #64748b;
+			--input-bg: #f8fafc;
+			--shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 4px 12px rgba(15, 23, 42, .04);
+		}
+		@media (prefers-color-scheme: dark) {
+			:root {
+				color-scheme: dark;
+				--bg: #0f1217;
+				--card: #161b22;
+				--header-bg: #161b22;
+				--text: #eef2f6;
+				--muted: #9aa6b8;
+				--faint: #6c788a;
+				--border: #2a323e;
+				--border-soft: #212833;
+				--hover: #1d2430;
+				--accent: #5e9cff;
+				--accent-hover: #82b2ff;
+				--badge-bg: rgba(94, 156, 255, .14);
+				--badge-fg: #8bb8ff;
+				--folder: #f2be2e;
+				--file: #94a3b8;
+				--input-bg: #0f141c;
+				--shadow: 0 1px 3px rgba(0, 0, 0, .4);
+			}
+		}
+		* { box-sizing: border-box; margin: 0; padding: 0; }
+		[hidden] { display: none !important; }
+		body {
+			font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+			font-size: 14px;
+			line-height: 1.45;
+			color: var(--text);
+			background: var(--bg);
+			min-height: 100vh;
+			display: flex;
+			flex-direction: column;
+		}
+		a { color: var(--accent); text-decoration: none; }
+		a:hover { color: var(--accent-hover); }
+		a:focus-visible, button:focus-visible, input:focus-visible {
+			outline: 2px solid var(--accent);
+			outline-offset: 2px;
+		}
+		svg { fill: currentColor; flex-shrink: 0; }
+
+		header {
+			background: var(--header-bg);
+			border-bottom: 1px solid var(--border);
+			padding: 16px 5%;
+		}
+		.topbar {
+			max-width: 1120px;
+			margin: 0 auto;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			flex-wrap: wrap;
+		}
+		.brand {
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			font-size: 12px;
+			font-weight: 600;
+			letter-spacing: .04em;
+			text-transform: uppercase;
+			color: var(--muted);
+		}
+		.brand-dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background: var(--accent);
+			display: inline-block;
+		}
+		.badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 3px 9px;
+			border-radius: 999px;
+			background: var(--badge-bg);
+			color: var(--badge-fg);
+			font-size: 11px;
+			font-weight: 600;
+			letter-spacing: .02em;
+		}
+		.path-row {
+			max-width: 1120px;
+			margin: 10px auto 0;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			flex-wrap: wrap;
+		}
+		h1 {
+			font-size: 19px;
+			font-weight: 500;
+			color: var(--faint);
+			overflow-x: auto;
+			white-space: nowrap;
+		}
+		h1 a { color: var(--text); margin: 0 3px; }
+		h1 a:first-child { margin-left: 0; }
+		h1 a:hover { color: var(--accent); text-decoration: underline; }
+		.btn-zip {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 6px 12px;
+			border-radius: 7px;
+			border: 1px solid var(--border);
+			background: var(--card);
+			color: var(--text);
+			font-size: 13px;
+			font-weight: 500;
+		}
+		.btn-zip:hover {
+			border-color: var(--accent);
+			color: var(--accent);
+		}
+		.btn-zip svg { width: 15px; height: 15px; }
+
+		main {
+			flex: 1;
+			width: 100%;
+			padding: 20px 5% 32px;
+		}
+		.card {
+			max-width: 1120px;
+			margin: 0 auto;
+			background: var(--card);
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			box-shadow: var(--shadow);
+			overflow: hidden;
+		}
+		.toolbar {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			padding: 12px 16px;
+			border-bottom: 1px solid var(--border);
+		}
+		.stats {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+			color: var(--muted);
+			font-size: 13px;
+		}
+		.pill {
+			font: inherit;
+			color: var(--text);
+			background: var(--border-soft);
+			border: 1px solid var(--border);
+			border-radius: 999px;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 3px 10px;
+			font-size: 12px;
+		}
+		.pill svg { width: 14px; height: 14px; }
+		#toggle-dirs svg { color: var(--folder); }
+		#toggle-files svg { color: var(--file); }
+		.pill[aria-pressed="false"] {
+			background: transparent;
+			color: var(--faint);
+			text-decoration: line-through;
+		}
+		.pill[aria-pressed="false"] svg { opacity: .4; }
+		.search-wrap {
+			position: relative;
+			min-width: 200px;
+			flex: 0 1 260px;
+		}
+		.search-wrap svg {
+			position: absolute;
+			left: 9px;
+			top: 50%;
+			transform: translateY(-50%);
+			width: 14px;
+			height: 14px;
+			color: var(--faint);
+			pointer-events: none;
+		}
+		#filter {
+			width: 100%;
+			font: inherit;
+			font-size: 13px;
+			padding: 6px 10px 6px 30px;
+			border: 1px solid var(--border);
+			border-radius: 7px;
+			background: var(--input-bg);
+			color: var(--text);
+		}
+		#filter::placeholder { color: var(--faint); }
+
+		.table-wrap { overflow-x: auto; }
+		table { width: 100%; border-collapse: collapse; }
+		th, td { padding: 10px 16px; text-align: left; white-space: nowrap; }
+		th {
+			font-size: 12px;
+			font-weight: 600;
+			letter-spacing: .04em;
+			text-transform: uppercase;
+			color: var(--muted);
+			border-bottom: 1px solid var(--border);
+		}
+		th a { color: inherit; }
+		th[aria-sort="ascending"] a::after { content: " \25B4"; }
+		th[aria-sort="descending"] a::after { content: " \25BE"; }
+		th.size, td.size, th.time, td.time { text-align: right; font-variant-numeric: tabular-nums; }
+		tbody tr { border-bottom: 1px solid var(--border-soft); }
+		tbody tr:last-child { border-bottom: 0; }
+		tbody tr:hover { background: var(--hover); }
+		td.name { width: 100%; white-space: normal; word-break: break-word; }
+		.entry-link {
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			color: var(--text);
+		}
+		.entry-link:hover { color: var(--accent); }
+		.entry-link svg { width: 16px; height: 16px; }
+		tr.dir .entry-link svg { color: var(--folder); }
+		tr.file:not(.dir) .entry-link svg { color: var(--file); }
+		.zip-inline {
+			margin-left: 8px;
+			color: var(--muted);
+			font-size: 12px;
+			padding: 2px 6px;
+			border-radius: 5px;
+			border: 1px solid transparent;
+		}
+		.zip-inline:hover {
+			border-color: var(--border);
+			color: var(--accent);
+			background: var(--card);
+		}
+		tr.goup a { color: var(--muted); }
+		tr.goup a:hover { color: var(--accent); }
+		tr.empty td {
+			text-align: center;
+			color: var(--muted);
+			padding: 28px 16px;
+		}
+
+		footer {
+			padding: 16px 5% 24px;
+			text-align: center;
+			color: var(--faint);
+			font-size: 12px;
+		}
+		@media (max-width: 640px) {
+			header, main, footer { padding-left: 14px; padding-right: 14px; }
+			th, td { padding: 9px 10px; }
+			.search-wrap { flex: 1 1 100%; }
+		}
+	</style>
+</head>
+<body>
+	<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+		<defs>
+			<symbol id="ico-folder" viewBox="0 0 24 24"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></symbol>
+			<symbol id="ico-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 7V3.5L18.5 9H13z"/></symbol>
+			<symbol id="ico-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5L20 20"/></symbol>
+			<symbol id="ico-zip" viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-2 6h-2v2h2v2h-2v2h-2v-2h2v-2h-2v-2h2v-2h-2V8h2v2h2v2z"/></symbol>
+			<symbol id="ico-lock" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6z"/></symbol>
+		</defs>
+	</svg>
+	<header>
+		<div class="topbar">
+			<div class="brand"><span class="brand-dot"></span>Kerkenez Connect LAN Share</div>
+			<span class="badge" title="Uploads, renames, and deletions are disabled"><svg width="11" height="11"><use href="#ico-lock"></use></svg>Read-Only</span>
+		</div>
+		<div class="path-row">
+			<h1>
+				{{- range $i, $crumb := .Breadcrumb}}<a href="{{html $crumb.Link}}">{{html $crumb.Text}}</a>{{if ne $i 0}}/{{end}}{{end -}}
+			</h1>
+			{{- if not .DisableZip}}
+			<a class="btn-zip" href="{{html .ZipURL}}" title="Download current folder as ZIP"><svg><use href="#ico-zip"></use></svg>Download ZIP</a>
+			{{- end}}
+		</div>
+	</header>
+	<main>
+		<div class="card">
+			<div class="toolbar">
+				<div class="stats" id="summary">
+					<button type="button" class="pill" id="toggle-dirs" aria-pressed="true"><svg><use href="#ico-folder"></use></svg><b id="ndirs">{{.NumDirs}}</b> folders</button>
+					<button type="button" class="pill" id="toggle-files" aria-pressed="true"><svg><use href="#ico-file"></use></svg><b id="nfiles">{{.NumFiles}}</b> files</button>
+					<span><b id="total-size"><size>{{.TotalSize}}</size></b> total</span>
+				</div>
+				<div class="search-wrap">
+					<svg><use href="#ico-search"></use></svg>
+					<input type="search" id="filter" placeholder="Filter files (press /)" aria-label="Filter this directory" autocomplete="off" oninput="applyFilter()">
+				</div>
+			</div>
+			<div class="table-wrap">
+				<table aria-describedby="summary">
+					<thead>
+						<tr>
+							<th class="name" data-key="name"><a href="#" onclick="return sortBy(this.parentNode)">Name</a></th>
+							<th class="size" data-key="size"><a href="#" onclick="return sortBy(this.parentNode)">Size</a></th>
+							<th class="time" data-key="time"><a href="#" onclick="return sortBy(this.parentNode)">Modified</a></th>
+						</tr>
+					</thead>
+					<tbody>
+						{{- if not (and .Static .IsRoot)}}
+						<tr class="goup"><td class="name"><a href="{{html .UpLink}}">.. (Parent folder)</a></td><td class="size">&mdash;</td><td class="time">&mdash;</td></tr>
+						{{- end}}
+						{{- range .Entries}}
+						<tr class="file{{if .IsDir}} dir{{end}}" data-size="{{.Size}}" data-time="{{if .ModTime | afterEpoch}}{{.ModTime}}{{end}}">
+							<td class="name">
+								<a class="entry-link" href="{{html .URL}}">
+									{{- if .IsDir}}<svg><use href="#ico-folder"></use></svg>{{else}}<svg><use href="#ico-file"></use></svg>{{end -}}
+									<span>{{html .Leaf}}</span>
+								</a>
+								{{- if and .IsDir (not $.DisableZip)}}
+								<a class="zip-inline" href="{{html .ZipURL}}" title="Download folder as ZIP">ZIP</a>
+								{{- end}}
+							</td>
+							<td class="size">{{if .IsDir}}&mdash;{{else}}<size>{{.Size}}</size>{{end}}</td>
+							<td class="time">{{if .ModTime | afterEpoch}}<time datetime="{{.ModTime}}">{{.ModTime}}</time>{{else}}&mdash;{{end}}</td>
+						</tr>
+						{{- end}}
+						<tr class="empty" hidden><td colspan="3">No matching files or folders.</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</main>
+	<footer>Temporary local network share hosted by Kerkenez Connect &middot; Read-only access &middot; Offline-ready</footer>
+	<script>
+		var filterEl = document.getElementById('filter');
+		var dirsBtn = document.getElementById('toggle-dirs');
+		var filesBtn = document.getElementById('toggle-files');
+
+		function rows() {
+			return Array.prototype.slice.call(document.querySelectorAll('tbody tr.file'));
+		}
+
+		function applyFilter() {
+			var q = filterEl.value.trim().toLowerCase();
+			var showDirs = dirsBtn.getAttribute('aria-pressed') === 'true';
+			var showFiles = filesBtn.getAttribute('aria-pressed') === 'true';
+			var visibleDirs = 0;
+			var visibleFiles = 0;
+			var totalBytes = 0;
+
+			rows().forEach(function(tr) {
+				var isDir = tr.classList.contains('dir');
+				var nameEl = tr.querySelector('.entry-link span');
+				var name = nameEl ? nameEl.textContent.toLowerCase() : '';
+				var matches = (!q || name.indexOf(q) !== -1) && (isDir ? showDirs : showFiles);
+				tr.hidden = !matches;
+				if (matches) {
+					if (isDir) visibleDirs++;
+					else {
+						visibleFiles++;
+						totalBytes += Number(tr.getAttribute('data-size')) || 0;
+					}
+				}
+			});
+
+			document.getElementById('ndirs').textContent = visibleDirs;
+			document.getElementById('nfiles').textContent = visibleFiles;
+			document.getElementById('total-size').textContent = formatSize(totalBytes);
+			document.querySelector('tr.empty').hidden = (visibleDirs + visibleFiles) > 0;
+		}
+
+		function toggleBtn(btn) {
+			var next = btn.getAttribute('aria-pressed') !== 'true';
+			btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+			applyFilter();
+		}
+		dirsBtn.onclick = function() { toggleBtn(dirsBtn); };
+		filesBtn.onclick = function() { toggleBtn(filesBtn); };
+
+		function sortBy(th) {
+			var key = th.getAttribute('data-key');
+			var asc = th.getAttribute('aria-sort') !== 'ascending';
+			document.querySelectorAll('th[aria-sort]').forEach(function(el) { el.removeAttribute('aria-sort'); });
+			th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+
+			var getVal = function(tr) {
+				if (key === 'name') {
+					var s = tr.querySelector('.entry-link span');
+					return s ? s.textContent.trim() : '';
+				}
+				if (key === 'size') return Number(tr.getAttribute('data-size')) || 0;
+				return tr.getAttribute('data-time') || '';
+			};
+
+			var sorted = rows().sort(function(a, b) {
+				if (key === 'name') {
+					var byDir = (b.classList.contains('dir') ? 1 : 0) - (a.classList.contains('dir') ? 1 : 0);
+					if (byDir !== 0) return byDir;
+				}
+				var va = getVal(a), vb = getVal(b);
+				var cmp = (typeof va === 'string')
+					? va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' })
+					: va - vb;
+				return asc ? cmp : -cmp;
+			});
+
+			var emptyRow = document.querySelector('tr.empty');
+			sorted.forEach(function(tr) { emptyRow.parentNode.insertBefore(tr, emptyRow); });
+			return false;
+		}
+
+		function getParam(name) {
+			var q = window.location.search.substring(1).split('&');
+			for (var i = 0; i < q.length; i++) {
+				var p = q[i].split('=');
+				if (p[0] === name) return p[1] === undefined ? '' : decodeURIComponent(p[1]);
+			}
+			return null;
+		}
+
+		function formatSize(bytes) {
+			var units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+			var i = 0;
+			var n = Number(bytes) || 0;
+			while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+			return (i ? n.toFixed(1) : n) + ' ' + units[i];
+		}
+
+		Array.prototype.slice.call(document.getElementsByTagName('size')).forEach(function(el) {
+			el.textContent = formatSize(el.textContent);
+		});
+
+		Array.prototype.slice.call(document.getElementsByTagName('time')).forEach(function(el) {
+			var d = new Date(el.getAttribute('datetime'));
+			if (!isNaN(d)) {
+				el.textContent = d.toLocaleString([], {
+					year: 'numeric', month: '2-digit', day: '2-digit',
+					hour: '2-digit', minute: '2-digit', second: '2-digit'
+				});
+			}
+		});
+
+		var initSort = (getParam('sort') || 'name').replace('dirfirst', '');
+		var sortTh = document.querySelector('th[data-key="' + initSort + '"]');
+		if (sortTh) {
+			sortTh.setAttribute('aria-sort', getParam('order') === 'desc' ? 'descending' : 'ascending');
+		}
+
+		document.addEventListener('keydown', function(e) {
+			if (e.key === '/' && document.activeElement !== filterEl) {
+				filterEl.focus();
+				e.preventDefault();
+			}
+		});
+
+		applyFilter();
+	</script>
+</body>
+</html>

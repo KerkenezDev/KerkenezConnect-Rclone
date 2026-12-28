@@ -1,0 +1,12 @@
+# Build outputs
+dist/
+*.exe
+*.zip
+*.sha256
+*.test
+
+# Local temp / IDE
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
