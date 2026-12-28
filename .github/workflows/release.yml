@@ -55,7 +55,7 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -trimpath -ldflags="-s -w -X main.kcVersion=$tag" -o dist/rclone-kc.exe .
+          go build -trimpath -ldflags="-s -w -X main.kcVersion=$tag -X github.com/rclone/rclone/fs.VersionSuffix=" -o dist/rclone-kc.exe .
           $size = (Get-Item dist/rclone-kc.exe).Length
           $limit = 30 * 1024 * 1024
           Write-Host ("rclone-kc.exe size: {0:N2} MB ({1} bytes)" -f ($size / 1MB), $size)
@@ -91,12 +91,17 @@ jobs:
             $pair = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("smoke:smokepass"))
             $headers = @{ Authorization = "Basic $pair" }
             $types = Invoke-RestMethod -Method Post -Uri "${rcUrl}serve/types" -Headers $headers -ContentType "application/json" -Body "{}"
-            Write-Host ("serve/types: " + ($types.types -join ", "))
+            $typeList = (($types.types | Sort-Object) -join ",")
+            Write-Host "serve/types: $typeList"
+            if ($typeList -ne "http,sftp") { throw "Unexpected serve/types: $typeList (expected http,sftp)" }
             $providers = Invoke-RestMethod -Method Post -Uri "${rcUrl}config/providers" -Headers $headers -ContentType "application/json" -Body "{}"
-            $pNames = $providers.providers | ForEach-Object { $_.Name } | Sort-Object
-            Write-Host ("providers: " + ($pNames -join ", "))
+            $pNames = (($providers.providers | ForEach-Object { $_.Name } | Sort-Object) -join ",")
+            Write-Host "providers: $pNames"
+            if ($pNames -ne "local,sftp") { throw "Unexpected providers: $pNames (expected local,sftp)" }
             $info = Invoke-RestMethod -Method Post -Uri "${rcUrl}kc/info" -Headers $headers -ContentType "application/json" -Body "{}"
             Write-Host ("kc/info: " + ($info | ConvertTo-Json -Compress))
+            if ($info.kcVersion -ne $tag) { throw "Unexpected kcVersion: $($info.kcVersion) (expected $tag)" }
+            if ($info.upstreamRcloneVersion -like "*-DEV") { throw "upstreamRcloneVersion has -DEV suffix: $($info.upstreamRcloneVersion)" }
             Invoke-RestMethod -Method Post -Uri "${rcUrl}core/quit" -Headers $headers -ContentType "application/json" -Body "{}" | Out-Null
             $proc.WaitForExit(5000) | Out-Null
           } finally {

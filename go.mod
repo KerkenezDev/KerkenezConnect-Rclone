@@ -1,6 +1,6 @@
 module github.com/KerkenezDev/KerkenezConnect-Rclone
 
-go 1.27.5
+go 1.26.0
 
 require (
 	github.com/rclone/rclone v1.76.1

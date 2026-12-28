@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,6 +109,9 @@ var allowedSftpParams = map[string]bool{
 // with a strict allowlisted registry. Safe to call multiple times (idempotent).
 func applyHardening() {
 	hardeningOnce.Do(func() {
+		// 0. Normalize upstream fs.Version (strip -DEV suffix using build info).
+		normalizeUpstreamVersion()
+
 		// 1. Replace default HTTP directory template with embedded Kerkenez template.
 		libhttp.Assets = kcAssets
 
@@ -124,9 +128,10 @@ func applyHardening() {
 		restrictRegisteredBackends()
 		setLocalBackendDefaults()
 
-		// 5. Wrap rcd and serve CLI commands with startup validation.
+		// 5. Wrap rcd, serve, and version CLI commands with startup validation/info.
 		wrapRcdCommand()
 		wrapServeCommands()
+		wrapVersionCommand()
 
 		// 6. Replace rc.Calls with a strict allowlisted registry (NoAuth forced false).
 		rc.Calls = buildHardenedRegistry(rc.Calls)
@@ -164,6 +169,46 @@ func scrubAmbientEnv() {
 	}
 }
 
+func normalizeUpstreamVersion() {
+	if !strings.HasSuffix(fs.Version, "-DEV") {
+		return
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range bi.Deps {
+			if dep.Path == "github.com/rclone/rclone" && dep.Version != "" {
+				fs.Version = dep.Version
+				return
+			}
+		}
+	}
+	fs.Version = strings.TrimSuffix(fs.Version, "-DEV")
+}
+
+func wrapVersionCommand() {
+	verCmd := findSubcommand(cmd.Root, "version")
+	if verCmd == nil {
+		return
+	}
+	if verCmd.RunE != nil {
+		origRunE := verCmd.RunE
+		verCmd.RunE = func(c *cobra.Command, args []string) error {
+			err := origRunE(c, args)
+			if err == nil {
+				fmt.Printf("- kc/version: %s\n", kcVersion)
+			}
+			return err
+		}
+		return
+	}
+	origRun := verCmd.Run
+	verCmd.Run = func(c *cobra.Command, args []string) {
+		if origRun != nil {
+			origRun(c, args)
+		}
+		fmt.Printf("- kc/version: %s\n", kcVersion)
+	}
+}
+
 func restrictRegisteredBackends() {
 	filtered := fs.Registry[:0]
 	for _, info := range fs.Registry {
@@ -189,43 +234,36 @@ func setLocalBackendDefaults() {
 	}
 }
 
-// validateCLIArgs rejects bare --rc / --rc-no-auth / --rc-serve / --rc-files
-// flags when running non-rcd commands so initConfig cannot launch an
-// unguarded RC server before subcommand handlers execute.
+// validateCLIArgs unconditionally rejects dangerous RC/symlink/exec CLI flags
+// across all commands (including rcd) so cobra.OnInitialize(initConfig) cannot
+// launch an unguarded RC server or apply forbidden flags before Run executes.
 func validateCLIArgs(args []string) error {
-	subcmd := ""
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if !strings.HasPrefix(a, "-") && subcmd == "" {
-			subcmd = a
-			break
-		}
-	}
-
-	if subcmd == "rcd" {
-		return nil
-	}
-
-	forbiddenFlags := []string{
-		"--rc",
-		"--rc-no-auth",
-		"--rc-serve",
-		"--rc-files",
+	forbiddenFlags := map[string]bool{
+		"--rc":               true,
+		"--rc-no-auth":       true,
+		"--rc-serve":         true,
+		"--rc-files":         true,
+		"--rc-web-gui":       true,
+		"--copy-links":       true,
+		"--local-copy-links": true,
+		"--links":            true,
+		"--local-links":      true,
+		"--password-command": true,
+		"--metadata-mapper":  true,
 	}
 	for _, a := range args {
 		if a == "--" {
 			break
+		}
+		if a == "-L" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && len(a) > 1 && strings.ContainsRune(a[1:], 'L')) {
+			return fmt.Errorf("flag %q is forbidden", a)
 		}
 		flagName := a
 		if idx := strings.IndexByte(a, '='); idx >= 0 {
 			flagName = a[:idx]
 		}
-		for _, f := range forbiddenFlags {
-			if flagName == f {
-				return fmt.Errorf("flag %q is only permitted via hardened 'rcd' mode (and --rc-no-auth/--rc-serve/--rc-files are always disabled)", flagName)
-			}
+		if forbiddenFlags[flagName] {
+			return fmt.Errorf("flag %q is forbidden", flagName)
 		}
 	}
 	return nil
@@ -553,6 +591,9 @@ func validateConfigContextAndRaw(ctx context.Context, in rc.Params, allowSftp bo
 		if len(ci.MetadataMapper) > 0 {
 			return errors.New("MetadataMapper is forbidden")
 		}
+		if ci.Links {
+			return errors.New("Links is forbidden")
+		}
 		if ci.BackupDir != "" {
 			if err := validateFsString(ci.BackupDir, allowSftp); err != nil {
 				return fmt.Errorf("invalid BackupDir: %w", err)
@@ -647,15 +688,28 @@ func toStringMap(v any) (map[string]any, error) {
 	}
 }
 
-func lookupCaseInsensitive(m map[string]any, names ...string) (any, bool) {
+// lookupSingleCaseInsensitive scans the entire map and returns an error if more
+// than one key matches any alias in names, eliminating random-map-order bypasses.
+func lookupSingleCaseInsensitive(m map[string]any, names ...string) (any, bool, error) {
+	var (
+		matchedKey string
+		matchedVal any
+		found      bool
+	)
 	for k, v := range m {
 		for _, n := range names {
 			if strings.EqualFold(k, n) {
-				return v, true
+				if found {
+					return nil, false, fmt.Errorf("ambiguous duplicate parameter %q and %q", matchedKey, k)
+				}
+				matchedKey = k
+				matchedVal = v
+				found = true
+				break
 			}
 		}
 	}
-	return nil, false
+	return matchedVal, found, nil
 }
 
 func wrapFsCall(orig rc.Func, fsKeys []string) rc.Func {
@@ -705,7 +759,9 @@ func wrapServeStart(orig rc.Func) rc.Func {
 		}
 
 		// Reject proxyOpt / auth_proxy in both nested and flat forms.
-		if v, exists := lookupCaseInsensitive(in, "proxyOpt"); exists && v != nil {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "proxyOpt"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected proxyOpt: %w", err)
+		} else if exists && v != nil {
 			pm, err := toStringMap(v)
 			if err != nil {
 				return nil, fmt.Errorf("serve/start invalid proxyOpt: %w", err)
@@ -714,13 +770,17 @@ func wrapServeStart(orig rc.Func) rc.Func {
 				return nil, errors.New("serve/start rejected proxyOpt: auth proxy is disabled")
 			}
 		}
-		if v, exists := lookupCaseInsensitive(in, "auth_proxy", "authproxy"); exists && hasNonEmptyValue(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "auth_proxy", "authproxy"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected auth_proxy: %w", err)
+		} else if exists && hasNonEmptyValue(v) {
 			return nil, errors.New("serve/start rejected auth_proxy: auth proxy is disabled")
 		}
 
 		// Parse optional nested opt block.
 		var optMap map[string]any
-		if v, exists := lookupCaseInsensitive(in, "opt"); exists && v != nil {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "opt"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected opt: %w", err)
+		} else if exists && v != nil {
 			optMap, err = toStringMap(v)
 			if err != nil {
 				return nil, fmt.Errorf("serve/start invalid opt: %w", err)
@@ -728,22 +788,34 @@ func wrapServeStart(orig rc.Func) rc.Func {
 		}
 
 		// Reject no_auth, stdio, and authorized_keys in both flat and nested opt forms.
-		if v, exists := lookupCaseInsensitive(in, "no_auth", "noauth"); exists && isTruthy(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "no_auth", "noauth"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected no_auth: %w", err)
+		} else if exists && isTruthy(v) {
 			return nil, errors.New("serve/start rejected no_auth: authentication is required")
 		}
-		if v, exists := lookupCaseInsensitive(optMap, "no_auth", "noauth"); exists && isTruthy(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(optMap, "no_auth", "noauth"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected opt.no_auth: %w", err)
+		} else if exists && isTruthy(v) {
 			return nil, errors.New("serve/start rejected opt.no_auth: authentication is required")
 		}
-		if v, exists := lookupCaseInsensitive(in, "stdio"); exists && isTruthy(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "stdio"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected stdio: %w", err)
+		} else if exists && isTruthy(v) {
 			return nil, errors.New("serve/start rejected stdio: stdio serve mode is disabled")
 		}
-		if v, exists := lookupCaseInsensitive(optMap, "stdio"); exists && isTruthy(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(optMap, "stdio"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected opt.stdio: %w", err)
+		} else if exists && isTruthy(v) {
 			return nil, errors.New("serve/start rejected opt.stdio: stdio serve mode is disabled")
 		}
-		if v, exists := lookupCaseInsensitive(in, "authorized_keys", "authorizedkeys"); exists && hasNonEmptyValue(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "authorized_keys", "authorizedkeys"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected authorized_keys: %w", err)
+		} else if exists && hasNonEmptyValue(v) {
 			return nil, errors.New("serve/start rejected authorized_keys: personal SSH keys are disabled")
 		}
-		if v, exists := lookupCaseInsensitive(optMap, "authorized_keys", "authorizedkeys"); exists && hasNonEmptyValue(v) {
+		if v, exists, err := lookupSingleCaseInsensitive(optMap, "authorized_keys", "authorizedkeys"); err != nil {
+			return nil, fmt.Errorf("serve/start rejected opt.authorized_keys: %w", err)
+		} else if exists && hasNonEmptyValue(v) {
 			return nil, errors.New("serve/start rejected opt.authorized_keys: personal SSH keys are disabled")
 		}
 
@@ -751,10 +823,18 @@ func wrapServeStart(orig rc.Func) rc.Func {
 		case "sftp":
 			// Determine effective addr (nested opt takes precedence over flat).
 			var addrRaw any
-			if v, exists := lookupCaseInsensitive(optMap, "addr", "listenaddr"); exists {
-				addrRaw = v
-			} else if v, exists := lookupCaseInsensitive(in, "addr", "listenaddr"); exists {
-				addrRaw = v
+			optAddr, hasOptAddr, err := lookupSingleCaseInsensitive(optMap, "addr", "listenaddr")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected opt.addr: %w", err)
+			}
+			flatAddr, hasFlatAddr, err := lookupSingleCaseInsensitive(in, "addr", "listenaddr")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected addr: %w", err)
+			}
+			if hasOptAddr {
+				addrRaw = optAddr
+			} else if hasFlatAddr {
+				addrRaw = flatAddr
 			}
 			addrStr, ok := asNonEmptyString(addrRaw)
 			if !ok {
@@ -765,16 +845,32 @@ func wrapServeStart(orig rc.Func) rc.Func {
 			}
 
 			// Require explicit non-empty user and pass (nested opt takes precedence).
-			var userRaw, passRaw any
-			if v, exists := lookupCaseInsensitive(optMap, "user"); exists {
-				userRaw = v
-			} else if v, exists := lookupCaseInsensitive(in, "user"); exists {
-				userRaw = v
+			optUser, hasOptUser, err := lookupSingleCaseInsensitive(optMap, "user")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected opt.user: %w", err)
 			}
-			if v, exists := lookupCaseInsensitive(optMap, "pass"); exists {
-				passRaw = v
-			} else if v, exists := lookupCaseInsensitive(in, "pass"); exists {
-				passRaw = v
+			flatUser, hasFlatUser, err := lookupSingleCaseInsensitive(in, "user")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected user: %w", err)
+			}
+			optPass, hasOptPass, err := lookupSingleCaseInsensitive(optMap, "pass")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected opt.pass: %w", err)
+			}
+			flatPass, hasFlatPass, err := lookupSingleCaseInsensitive(in, "pass")
+			if err != nil {
+				return nil, fmt.Errorf("serve/start sftp rejected pass: %w", err)
+			}
+			var userRaw, passRaw any
+			if hasOptUser {
+				userRaw = optUser
+			} else if hasFlatUser {
+				userRaw = flatUser
+			}
+			if hasOptPass {
+				passRaw = optPass
+			} else if hasFlatPass {
+				passRaw = flatPass
 			}
 			if _, ok := asNonEmptyString(userRaw); !ok {
 				return nil, errors.New("serve/start sftp requires a non-empty user")
@@ -791,21 +887,37 @@ func wrapServeStart(orig rc.Func) rc.Func {
 
 			// Parse optional vfsOpt block (nested overrides flat).
 			var vfsMap map[string]any
-			if v, exists := lookupCaseInsensitive(in, "vfsOpt"); exists && v != nil {
+			if v, exists, err := lookupSingleCaseInsensitive(in, "vfsOpt"); err != nil {
+				return nil, fmt.Errorf("serve/start rejected vfsOpt: %w", err)
+			} else if exists && v != nil {
 				vfsMap, err = toStringMap(v)
 				if err != nil {
 					return nil, fmt.Errorf("serve/start invalid vfsOpt: %w", err)
 				}
 			}
-			if v, exists := lookupCaseInsensitive(in, "read_only", "readonly"); exists && isExplicitFalse(v) {
+			if v, exists, err := lookupSingleCaseInsensitive(in, "read_only", "readonly"); err != nil {
+				return nil, fmt.Errorf("serve/start http rejected read_only: %w", err)
+			} else if exists && isExplicitFalse(v) {
 				return nil, errors.New("serve/start http is strictly read-only (read_only=false is forbidden)")
 			}
-			if v, exists := lookupCaseInsensitive(vfsMap, "read_only", "readonly"); exists && isExplicitFalse(v) {
+			if v, exists, err := lookupSingleCaseInsensitive(vfsMap, "read_only", "readonly"); err != nil {
+				return nil, fmt.Errorf("serve/start http rejected vfsOpt.ReadOnly: %w", err)
+			} else if exists && isExplicitFalse(v) {
 				return nil, errors.New("serve/start http is strictly read-only (vfsOpt.ReadOnly=false is forbidden)")
 			}
-			// Always enforce vfsOpt.ReadOnly = true.
+			// Always enforce vfsOpt.ReadOnly = true (remove any case-variant first).
+			for k := range in {
+				if strings.EqualFold(k, "vfsOpt") && k != "vfsOpt" {
+					delete(in, k)
+				}
+			}
 			if vfsMap == nil {
 				vfsMap = make(map[string]any)
+			}
+			for k := range vfsMap {
+				if strings.EqualFold(k, "read_only") || strings.EqualFold(k, "readonly") {
+					delete(vfsMap, k)
+				}
 			}
 			vfsMap["ReadOnly"] = true
 			in["vfsOpt"] = vfsMap
@@ -818,19 +930,29 @@ func wrapServeStart(orig rc.Func) rc.Func {
 func validateHttpAddrs(in rc.Params, optMap map[string]any) error {
 	var raw any
 	var found bool
-	if v, exists := lookupCaseInsensitive(optMap, "addr", "listenaddr"); exists {
-		raw, found = v, true
-	} else if httpNested, exists := lookupCaseInsensitive(optMap, "http"); exists && httpNested != nil {
+	optAddr, hasOptAddr, err := lookupSingleCaseInsensitive(optMap, "addr", "listenaddr")
+	if err != nil {
+		return err
+	}
+	if hasOptAddr {
+		raw, found = optAddr, true
+	} else if httpNested, exists, err := lookupSingleCaseInsensitive(optMap, "http"); err != nil {
+		return err
+	} else if exists && httpNested != nil {
 		hm, err := toStringMap(httpNested)
 		if err != nil {
 			return err
 		}
-		if v, ok := lookupCaseInsensitive(hm, "addr", "listenaddr"); ok {
+		if v, ok, err := lookupSingleCaseInsensitive(hm, "addr", "listenaddr"); err != nil {
+			return err
+		} else if ok {
 			raw, found = v, true
 		}
 	}
 	if !found {
-		if v, exists := lookupCaseInsensitive(in, "addr", "listenaddr"); exists {
+		if v, exists, err := lookupSingleCaseInsensitive(in, "addr", "listenaddr"); err != nil {
+			return err
+		} else if exists {
 			raw, found = v, true
 		}
 	}

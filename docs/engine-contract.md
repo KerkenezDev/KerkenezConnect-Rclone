@@ -51,6 +51,7 @@ Returns engine build metadata for installer/diagnostics checks:
   "goVersion": "go1.26.x"
 }
 ```
+> `upstreamRcloneVersion` (and `fs.Version`) is normalized to strip any `-DEV` suffix from upstream release builds.
 
 ### `POST /core/obscure`
 Uses upstream rclone's built-in `core/obscure` endpoint (`fs/rc/internal.go`):

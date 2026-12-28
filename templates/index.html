@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="google" content="notranslate">
-	<title>{{html .Name}} — Kerkenez Connect LAN Share</title>
+	<title>{{.Name}} — Kerkenez Connect LAN Share</title>
 	<style>
 		:root {
 			--bg: #f4f6f9;
@@ -307,10 +307,10 @@
 		</div>
 		<div class="path-row">
 			<h1>
-				{{- range $i, $crumb := .Breadcrumb}}<a href="{{html $crumb.Link}}">{{html $crumb.Text}}</a>{{if ne $i 0}}/{{end}}{{end -}}
+				{{- range $i, $crumb := .Breadcrumb}}<a href="{{$crumb.Link}}">{{$crumb.Text}}</a>{{if ne $i 0}}/{{end}}{{end -}}
 			</h1>
 			{{- if not .DisableZip}}
-			<a class="btn-zip" href="{{html .ZipURL}}" title="Download current folder as ZIP"><svg><use href="#ico-zip"></use></svg>Download ZIP</a>
+			<a class="btn-zip" href="{{.ZipURL}}" title="Download current folder as ZIP"><svg><use href="#ico-zip"></use></svg>Download ZIP</a>
 			{{- end}}
 		</div>
 	</header>
@@ -337,22 +337,22 @@
 						</tr>
 					</thead>
 					<tbody>
-						{{- if not (and .Static .IsRoot)}}
-						<tr class="goup"><td class="name"><a href="{{html .UpLink}}">.. (Parent folder)</a></td><td class="size">&mdash;</td><td class="time">&mdash;</td></tr>
+						{{- if not .IsRoot}}
+						<tr class="goup"><td class="name"><a href="{{.UpLink}}">.. (Parent folder)</a></td><td class="size">&mdash;</td><td class="time">&mdash;</td></tr>
 						{{- end}}
 						{{- range .Entries}}
-						<tr class="file{{if .IsDir}} dir{{end}}" data-size="{{.Size}}" data-time="{{if .ModTime | afterEpoch}}{{.ModTime}}{{end}}">
+						<tr class="file{{if .IsDir}} dir{{end}}" data-size="{{.Size}}" data-time="{{if .ModTime | afterEpoch}}{{.ModTime.Format "2006-01-02T15:04:05Z"}}{{end}}">
 							<td class="name">
-								<a class="entry-link" href="{{html .URL}}">
+								<a class="entry-link" href="{{.URL}}">
 									{{- if .IsDir}}<svg><use href="#ico-folder"></use></svg>{{else}}<svg><use href="#ico-file"></use></svg>{{end -}}
-									<span>{{html .Leaf}}</span>
+									<span>{{.Leaf}}</span>
 								</a>
 								{{- if and .IsDir (not $.DisableZip)}}
-								<a class="zip-inline" href="{{html .ZipURL}}" title="Download folder as ZIP">ZIP</a>
+								<a class="zip-inline" href="{{.ZipURL}}" title="Download folder as ZIP">ZIP</a>
 								{{- end}}
 							</td>
 							<td class="size">{{if .IsDir}}&mdash;{{else}}<size>{{.Size}}</size>{{end}}</td>
-							<td class="time">{{if .ModTime | afterEpoch}}<time datetime="{{.ModTime}}">{{.ModTime}}</time>{{else}}&mdash;{{end}}</td>
+							<td class="time">{{if .ModTime | afterEpoch}}<time datetime="{{.ModTime.Format "2006-01-02T15:04:05Z"}}">{{.ModTime.Format "2006-01-02 15:04:05 UTC"}}</time>{{else}}&mdash;{{end}}</td>
 						</tr>
 						{{- end}}
 						<tr class="empty" hidden><td colspan="3">No matching files or folders.</td></tr>
@@ -389,7 +389,8 @@
 					if (isDir) visibleDirs++;
 					else {
 						visibleFiles++;
-						totalBytes += Number(tr.getAttribute('data-size')) || 0;
+						var sz = Number(tr.getAttribute('data-size'));
+						if (sz > 0) totalBytes += sz;
 					}
 				}
 			});
@@ -450,9 +451,10 @@
 		}
 
 		function formatSize(bytes) {
+			var n = Number(bytes);
+			if (isNaN(n) || n < 0) return '\u2014';
 			var units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 			var i = 0;
-			var n = Number(bytes) || 0;
 			while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
 			return (i ? n.toFixed(1) : n) + ' ' + units[i];
 		}

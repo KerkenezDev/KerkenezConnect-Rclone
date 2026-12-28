@@ -39,7 +39,7 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -trimpath -ldflags="-s -w" -o dist/rclone-kc.exe .
+          go build -trimpath -ldflags="-s -w -X github.com/rclone/rclone/fs.VersionSuffix=" -o dist/rclone-kc.exe .
           $size = (Get-Item dist/rclone-kc.exe).Length
           $limit = 30 * 1024 * 1024
           Write-Host ("rclone-kc.exe size: {0:N2} MB ({1} bytes)" -f ($size / 1MB), $size)

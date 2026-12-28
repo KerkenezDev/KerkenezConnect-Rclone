@@ -114,6 +114,9 @@ func TestEngineEndToEndLoopbackIntegration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(shareDir, "sub_keep.txt"), []byte("keep me"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(shareDir, "R&D & Notes.txt"), []byte("ampersand test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// Pre-populate destSyncDir with one stale file and one differing file for dry-run + backupDir verification.
 	if err := os.WriteFile(filepath.Join(destSyncDir, "stale.txt"), []byte("delete me"), 0o600); err != nil {
 		t.Fatal(err)
@@ -218,14 +221,28 @@ func TestEngineEndToEndLoopbackIntegration(t *testing.T) {
 		t.Fatalf("unexpected config/providers (want only local & sftp): %s", providersRaw)
 	}
 	infoOut := client.mustCall(t, "kc/info", nil)
-	if infoOut["upstreamRcloneVersion"] == "" {
-		t.Fatalf("empty upstreamRcloneVersion: %v", infoOut)
+	upstreamVer, _ := infoOut["upstreamRcloneVersion"].(string)
+	if upstreamVer == "" || strings.HasSuffix(upstreamVer, "-DEV") {
+		t.Fatalf("unexpected upstreamRcloneVersion (empty or -DEV): %v", infoOut)
 	}
 	if status, _ := client.call(t, "options/set", nil); status != http.StatusNotFound {
 		t.Fatalf("options/set returned %d, want 404", status)
 	}
 	if status, _ := client.call(t, "core/command", nil); status != http.StatusNotFound {
 		t.Fatalf("core/command returned %d, want 404", status)
+	}
+	// Verify _config.Links and flat links are blocked via live HTTP RC (jobs.NewJob path).
+	if status, out := client.call(t, "operations/list", map[string]any{
+		"fs":      ":local,skip_links=true:" + filepath.ToSlash(shareDir),
+		"_config": map[string]any{"Links": true},
+	}); status == http.StatusOK {
+		t.Fatalf("expected _config.Links=true to be rejected, got 200: %v", out)
+	}
+	if status, out := client.call(t, "operations/list", map[string]any{
+		"fs":    ":local,skip_links=true:" + filepath.ToSlash(shareDir),
+		"links": true,
+	}); status == http.StatusOK {
+		t.Fatalf("expected flat links=true to be rejected, got 200: %v", out)
 	}
 
 	// Obscure an ephemeral SFTP password via built-in core/obscure.
@@ -375,8 +392,31 @@ func TestEngineEndToEndLoopbackIntegration(t *testing.T) {
 	if strings.Contains(html, "http://") || strings.Contains(html, "https://") {
 		t.Fatal("HTTP directory listing contains external URLs")
 	}
+	if strings.Contains(html, `class="goup"`) || strings.Contains(html, ".. (Parent folder)") {
+		t.Fatal("HTTP root directory listing must not contain a broken parent-folder link")
+	}
+	if !strings.Contains(html, "R&amp;D &amp; Notes.txt") {
+		t.Fatal("HTTP directory listing missing properly escaped R&D & Notes.txt")
+	}
+	if strings.Contains(html, "&amp;amp;") {
+		t.Fatal("HTTP directory listing contains double-escaped HTML entities")
+	}
+	if !strings.Contains(html, `datetime="20`) || !strings.Contains(html, `Z"`) {
+		t.Fatal("HTTP directory listing timestamps are not formatted as RFC3339 UTC")
+	}
 
-	// Verify file download.
+	// Verify file download (including URL-encoded ampersand filename).
+	ampResp, err := webClient.Get(webBase + tokenPath + "/R%26D%20%26%20Notes.txt")
+	if err != nil {
+		t.Fatalf("GET R&D & Notes.txt failed: %v", err)
+	}
+	ampBytes, _ := io.ReadAll(ampResp.Body)
+	ampResp.Body.Close()
+	if ampResp.StatusCode != http.StatusOK || string(ampBytes) != "ampersand test" {
+		t.Fatalf("GET R&D & Notes.txt mismatch: status=%d body=%q", ampResp.StatusCode, string(ampBytes))
+	}
+
+	// Verify standard file download.
 	fResp, err := webClient.Get(webBase + tokenPath + "/hello.txt")
 	if err != nil {
 		t.Fatalf("GET hello.txt failed: %v", err)

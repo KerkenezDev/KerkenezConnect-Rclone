@@ -141,7 +141,10 @@ func TestRcRegistryAllowlistAndNoAuthDisabled(t *testing.T) {
 		t.Fatalf("unexpected core/obscure output: %#v", obsOut)
 	}
 
-	// Verify kc/info works.
+	// Verify kc/info works and fs.Version is normalized (no -DEV suffix).
+	if strings.HasSuffix(fs.Version, "-DEV") {
+		t.Fatalf("fs.Version should not end with -DEV: %q", fs.Version)
+	}
 	infoOut, err := rc.Calls.Get("kc/info").Fn(context.Background(), rc.Params{})
 	if err != nil {
 		t.Fatalf("kc/info failed: %v", err)
@@ -198,18 +201,32 @@ func TestValidateRcdStartupAndCLIArgs(t *testing.T) {
 		})
 	}
 
-	// Non-rcd CLI args must reject --rc, --rc-no-auth, --rc-serve, --rc-files.
+	// All commands (including rcd) must reject dangerous CLI flags unconditionally.
 	for _, args := range [][]string{
 		{"version", "--rc"},
 		{"serve", "http", "--rc-no-auth", "."},
 		{"--rc-serve", "version"},
 		{"--rc-files=C:/tmp", "version"},
+		{"--config", "rcd", "version", "--rc"},
+		{"rcd", "--rc"},
+		{"rcd", "--rc-no-auth"},
+		{"rcd", "--rc-serve"},
+		{"rcd", "--rc-files=C:/tmp"},
+		{"rcd", "--rc-web-gui"},
+		{"rcd", "-L"},
+		{"rcd", "-vL"},
+		{"rcd", "--copy-links"},
+		{"rcd", "--local-copy-links"},
+		{"rcd", "--links"},
+		{"rcd", "--local-links"},
+		{"rcd", "--password-command=cmd"},
+		{"rcd", "--metadata-mapper=cmd"},
 	} {
 		if err := validateCLIArgs(args); err == nil {
 			t.Errorf("validateCLIArgs(%v) expected error, got nil", args)
 		}
 	}
-	if err := validateCLIArgs([]string{"rcd", "--rc-addr=127.0.0.1:0"}); err != nil {
+	if err := validateCLIArgs([]string{"rcd", "--rc-addr=127.0.0.1:0", "--rc-user=u", "--rc-pass=p"}); err != nil {
 		t.Errorf("validateCLIArgs(rcd) unexpected error: %v", err)
 	}
 	if err := validateCLIArgs([]string{"version"}); err != nil {
@@ -298,16 +315,22 @@ func TestWrappedServeStartRejections(t *testing.T) {
 		{"local copy_links", rc.Params{"type": "sftp", "fs": ":local,copy_links=true:C:/tmp", "addr": "127.0.0.1:0", "user": "u", "pass": "p"}},
 		{"local links", rc.Params{"type": "http", "fs": ":local,links=true:C:/tmp", "addr": "127.0.0.1:0"}},
 		{"sftp fs rejected", rc.Params{"type": "http", "fs": ":sftp,host=127.0.0.1,port=2222,user=u,pass=p:", "addr": "127.0.0.1:0"}},
+		{"dup addr and ListenAddr", rc.Params{"type": "sftp", "fs": "C:/tmp", "addr": "127.0.0.1:0", "ListenAddr": "0.0.0.0:2022", "user": "u", "pass": "p"}},
+		{"dup no_auth and NoAuth", rc.Params{"type": "sftp", "fs": "C:/tmp", "addr": "127.0.0.1:0", "user": "u", "pass": "p", "no_auth": false, "NoAuth": true}},
+		{"dup read_only and ReadOnly", rc.Params{"type": "http", "fs": "C:/tmp", "addr": "127.0.0.1:0", "read_only": true, "ReadOnly": false}},
+		{"dup authorized_keys and AuthorizedKeys", rc.Params{"type": "sftp", "fs": "C:/tmp", "addr": "127.0.0.1:0", "user": "u", "pass": "p", "authorized_keys": "", "AuthorizedKeys": "~/.ssh/authorized_keys"}},
 	}
 
 	for _, tc := range rejectCases {
 		t.Run(tc.name, func(t *testing.T) {
-			called = false
-			if _, err := wrapped(context.Background(), tc.in); err == nil {
-				t.Fatalf("expected serve/start to reject %s", tc.name)
-			}
-			if called {
-				t.Fatalf("underlying serve/start was invoked for %s", tc.name)
+			for i := 0; i < 20; i++ {
+				called = false
+				if _, err := wrapped(context.Background(), tc.in); err == nil {
+					t.Fatalf("expected serve/start to reject %s (iter %d)", tc.name, i)
+				}
+				if called {
+					t.Fatalf("underlying serve/start was invoked for %s (iter %d)", tc.name, i)
+				}
 			}
 		})
 	}
