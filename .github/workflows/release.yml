@@ -67,6 +67,7 @@ jobs:
       - name: Smoke-test built binary
         shell: pwsh
         run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
           ./dist/rclone-kc.exe version
           $tmp = Join-Path $env:RUNNER_TEMP "rclone-kc-smoke"
           New-Item -ItemType Directory -Force -Path $tmp | Out-Null
