@@ -1,6 +1,17 @@
 KerkenezConnect-Rclone Third-Party Notices
 ===========================================
 
+Non-Affiliation & Trademark Notice
+----------------------------------
+
+KerkenezConnect-Rclone is an independent, slim-importer distribution built for
+Kerkenez Connect LAN Share. It is not affiliated with, endorsed by, or sponsored
+by the rclone project or its maintainers. "rclone" and any related marks belong
+to their respective owners.
+
+Upstream rclone Attribution
+---------------------------
+
 This software builds a minimal, security-hardened binary from upstream rclone:
 
   rclone (https://github.com/rclone/rclone)
@@ -26,5 +37,22 @@ This software builds a minimal, security-hardened binary from upstream rclone:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-All other Go module dependencies retain their respective licenses as recorded
-in go.mod and go.sum.
+Key Compiled-In Third-Party Go Module Licenses
+----------------------------------------------
+
+- github.com/rclone/rclone              — MIT License
+- github.com/pkg/sftp                   — BSD-2-Clause License
+- golang.org/x/crypto                   — BSD-3-Clause License
+- golang.org/x/net                      — BSD-3-Clause License
+- golang.org/x/sys                      — BSD-3-Clause License
+- golang.org/x/text                     — BSD-3-Clause License
+- golang.org/x/sync                     — BSD-3-Clause License
+- golang.org/x/term                     — BSD-3-Clause License
+- golang.org/x/time                     — BSD-3-Clause License
+- github.com/spf13/cobra                — Apache-2.0 License
+- github.com/spf13/pflag                — BSD-3-Clause License
+- github.com/go-chi/chi/v5              — MIT License
+- github.com/prometheus/client_golang   — Apache-2.0 License
+
+All other transitive Go module dependencies retain their respective licenses as
+recorded in go.mod and go.sum.

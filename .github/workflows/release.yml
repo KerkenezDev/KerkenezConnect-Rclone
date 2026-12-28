@@ -35,7 +35,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Run unit and integration tests (with race detector)
@@ -44,6 +44,7 @@ jobs:
       - name: Install and run govulncheck
         shell: pwsh
         run: |
+          $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
 
@@ -80,9 +81,9 @@ jobs:
             for ($i = 0; $i -lt 50; $i++) {
               Start-Sleep -Milliseconds 200
               if (Test-Path $logFile) {
-                $match = Select-String -Path $logFile -Pattern 'Serving remote control on (http://127\.0\.0\.1:\d+/)' | Select-Object -First 1
-                if ($match) {
-                  $rcUrl = $match.Matches[0].Groups[1].Value
+                $content = Get-Content -Path $logFile -Raw -ErrorAction SilentlyContinue
+                if ($content -and $content -match 'Serving remote control on (http://127\.0\.0\.1:\d+/)') {
+                  $rcUrl = $Matches[1]
                   break
                 }
               }

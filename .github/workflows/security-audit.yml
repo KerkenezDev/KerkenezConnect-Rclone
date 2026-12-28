@@ -18,12 +18,13 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Run govulncheck
         shell: pwsh
         run: |
+          $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
           go install golang.org/x/vuln/cmd/govulncheck@latest
           $output = govulncheck ./... 2>&1 | Out-String
           $code = $LASTEXITCODE

@@ -35,6 +35,8 @@ go build -trimpath -ldflags="-s -w -X main.kcVersion=v0.1.0" -o dist/rclone-kc.e
 
 Releases are built and published automatically by GitHub Actions (`.github/workflows/release.yml`) on semver tags (`v*`).
 
-## License & Attribution
+## Security & Legal
 
-MIT License — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Built on upstream MIT-licensed rclone (Copyright (C) 2012 Nick Craig-Wood and rclone contributors).
+- **Security policy:** See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and hardening invariants.
+- **License & attribution:** MIT License — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Built on upstream MIT-licensed rclone (Copyright (C) 2012 Nick Craig-Wood and rclone contributors).
+- **Non-affiliation:** KerkenezConnect-Rclone is an independent slim-importer distribution for Kerkenez Connect and is not affiliated with, endorsed by, or sponsored by the rclone project or its maintainers.
